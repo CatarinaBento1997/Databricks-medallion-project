@@ -118,6 +118,16 @@ Databricks **Job** with two dependent tasks:
 
 ---
 
+## 📊 Dashboard
+
+Databricks AI/BI dashboard built on top of the gold layer, with KPIs, monthly trend, month-over-month change (using `LAG`) and top 10 products (using `RANK`).
+
+![Sales Insights dashboard](images/dashboard.png)
+
+> Shipping fees (`POSTAGE`, `DOTCOM POSTAGE`) are excluded from the top 10, since they are not products. December 2011 is a partial month (data until the 9th).
+
+---
+
 ## 💡 Lessons learned
 
 - **`COUNT(DISTINCT *)` ignores rows containing NULLs.** My first duplicate count was 269,486 instead of 34,335.
