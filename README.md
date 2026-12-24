@@ -140,7 +140,7 @@ Databricks AI/BI dashboard built on top of the gold layer, with KPIs, monthly tr
 
 ## 🚀 Next steps
 
-- [ ] Dashboard on top of the gold layer
+- [X] Dashboard on top of the gold layer
 - [ ] Split the gold notebook into one task per table, running in parallel, so that all failures are visible in a single run
 - [ ] Staging tables, so the published tables are only replaced after the validations pass
 - [ ] Rebuild the silver layer in PySpark
