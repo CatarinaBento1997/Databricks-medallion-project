@@ -159,3 +159,6 @@ Databricks (Free Edition) · SQL · Delta Lake · Unity Catalog · Databricks Jo
 | `00_exploracao` | Data profiling and the reasoning behind each decision |
 | `02_silver` | Cleaning and classification |
 | `03_gold` | Star schema and quality gates |
+| `04_dasboard_queries` | Queries created to build KPIs and Month over Month changes to present in the dashboard |
+| `Online Retail - Sales Overview` | Dashboard Online Retail - Sales Overview |
+| `jobs/online_retail_pipeline.yml` | Job definition (silver → gold, failure notifications) |
