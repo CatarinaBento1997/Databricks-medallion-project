@@ -1,0 +1,580 @@
+{
+  "datasets": [
+    {
+      "name": "5486484e",
+      "displayName": "KPIs",
+      "queryLines": [
+        "WITH totais AS(\n",
+        "    SELECT\n",
+        "        SUM(CASE \n",
+        "            WHEN transaction_type = 'Venda' THEN total_amount\n",
+        "            ELSE 0\n",
+        "            END) AS gross_sales,\n",
+        "        SUM(CASE\n",
+        "            WHEN transaction_type = 'Cancelamento' THEN total_amount\n",
+        "            ELSE 0\n",
+        "            END) AS cancellations,\n",
+        "        SUM(total_amount) AS net_sales,\n",
+        "        COUNT(DISTINCT CASE \n",
+        "            WHEN transaction_type = 'Venda' THEN invoice\n",
+        "            END) AS n_invoices,\n",
+        "        COUNT(DISTINCT CASE\n",
+        "            WHEN customer_id <> 'Desconhecido' THEN customer_id\n",
+        "            END) AS n_customers\n",
+        "    FROM workspace.default.fact_sales\n",
+        ")\n",
+        "SELECT\n",
+        "    gross_sales,\n",
+        "    cancellations,\n",
+        "    net_sales,\n",
+        "    n_invoices,\n",
+        "    n_customers,\n",
+        "    CAST(try_divide(ABS(cancellations), gross_sales) AS DECIMAL(10,4)) AS cancellation_rate\n",
+        "FROM totais"
+      ]
+    },
+    {
+      "name": "b0868084",
+      "displayName": "Evolução Mensal",
+      "queryLines": [
+        "WITH mensal AS (\r\n",
+        "    SELECT\r\n",
+        "    DATE_TRUNC('MONTH', date) AS month,\r\n",
+        "    SUM(total_amount) AS net_sales\r\n",
+        "    FROM workspace.default.fact_sales\r\n",
+        "    GROUP BY month\r\n",
+        "),\r\n",
+        "com_lag AS (\r\n",
+        "    SELECT \r\n",
+        "    month,\r\n",
+        "    net_sales,\r\n",
+        "    LAG(net_sales, 1) OVER (ORDER BY month) AS prev_month_sales\r\n",
+        "    FROM mensal\r\n",
+        ")\r\n",
+        "SELECT\r\n",
+        "    *,\r\n",
+        "    try_divide(net_sales - prev_month_sales, prev_month_sales) AS mom_change\r\n",
+        "FROM com_lag\r\n",
+        "ORDER BY month"
+      ]
+    },
+    {
+      "name": "6894bafc",
+      "displayName": "Evolução Mensal, sem nulls",
+      "queryLines": [
+        "WITH mensal AS (\n",
+        "    SELECT\n",
+        "    DATE_TRUNC('MONTH', date) AS month,\n",
+        "    SUM(total_amount) AS net_sales\n",
+        "    FROM workspace.default.fact_sales\n",
+        "    GROUP BY month\n",
+        "),\n",
+        "com_lag AS (\n",
+        "    SELECT \n",
+        "    month,\n",
+        "    net_sales,\n",
+        "    LAG(net_sales, 1) OVER (ORDER BY month) AS prev_month_sales\n",
+        "    FROM mensal\n",
+        ")\n",
+        "SELECT\n",
+        "    *,\n",
+        "    try_divide(net_sales - prev_month_sales, prev_month_sales) AS mom_change\n",
+        "FROM com_lag\n",
+        "WHERE prev_month_sales IS NOT NULL\n",
+        "ORDER BY month"
+      ]
+    },
+    {
+      "name": "360a4537",
+      "displayName": "RANK 10",
+      "queryLines": [
+        "WITH vendas_produto AS (\n",
+        "    SELECT\n",
+        "        p.description,\n",
+        "        SUM(f.total_amount) AS net_sales\n",
+        "    FROM workspace.default.fact_sales f\n",
+        "    INNER JOIN workspace.default.dim_product p\n",
+        "        ON f.stock_code = p.stock_code\n",
+        "    WHERE p.description NOT IN ('POSTAGE', 'DOTCOM POSTAGE')\n",
+        "    GROUP BY p.description\n",
+        "),\n",
+        "ranking AS (\n",
+        "    SELECT\n",
+        "        *,\n",
+        "        RANK() OVER (ORDER BY net_sales DESC) AS rank_position\n",
+        "    FROM vendas_produto\n",
+        ")\n",
+        "SELECT *\n",
+        "FROM ranking\n",
+        "WHERE rank_position <= 10\n",
+        "ORDER BY rank_position"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "df2ec3f2",
+      "displayName": "Sales Insights",
+      "layout": [
+        {
+          "widget": {
+            "name": "net-sales",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "b0868084",
+                  "fields": [
+                    {
+                      "name": "monthly(month)",
+                      "expression": "DATE_TRUNC(\"MONTH\", `month`)"
+                    },
+                    {
+                      "name": "sum(net_sales)",
+                      "expression": "SUM(`net_sales`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Net Sales",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "monthly(month)",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(net_sales)",
+                  "displayName": "Net Sales",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "variables": []
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "monthly-change",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "6894bafc",
+                  "fields": [
+                    {
+                      "name": "$month_085325fd",
+                      "variable": "month_085325fd"
+                    },
+                    {
+                      "name": "sum(mom_change)",
+                      "expression": "SUM(`mom_change`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Monthly Change",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "$month_085325fd",
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(mom_change)",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  },
+                  "displayName": "Month over Month change",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "variables": [
+              {
+                "name": "month_085325fd",
+                "multiLevelDate": {
+                  "field": "month",
+                  "levels": [
+                    {
+                      "level": "yearly"
+                    },
+                    {
+                      "level": "monthly",
+                      "default": true
+                    },
+                    {
+                      "level": "weekly"
+                    },
+                    {
+                      "level": "daily"
+                    },
+                    {
+                      "level": "hourly"
+                    },
+                    {
+                      "level": "minutely"
+                    },
+                    {
+                      "level": "secondly"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "position": {
+            "x": 8,
+            "y": 9,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "d12cf3ed",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "December 2011 includes data until day 9."
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "rank-10-products",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "360a4537",
+                  "fields": [
+                    {
+                      "name": "rank_position",
+                      "expression": "`rank_position`"
+                    },
+                    {
+                      "name": "net_sales",
+                      "expression": "`net_sales`"
+                    },
+                    {
+                      "name": "description",
+                      "expression": "`description`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Top 10 Products by Net Sales",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "net_sales",
+                  "displayName": "Net Sales",
+                  "scale": {
+                    "type": "quantitative",
+                    "reverse": false
+                  }
+                },
+                "y": {
+                  "fieldName": "description",
+                  "displayName": "Product",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  }
+                },
+                "extra": [
+                  {
+                    "fieldName": "rank_position"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 8,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "cancellation-rate",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "5486484e",
+                  "fields": [
+                    {
+                      "name": "cancellation_rate",
+                      "expression": "`cancellation_rate`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\">Cancellation Rate</span>",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "cancellation_rate",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "no-customers",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "5486484e",
+                  "fields": [
+                    {
+                      "name": "sum(n_customers)",
+                      "expression": "SUM(`n_customers`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block\">No. Customers</span>",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(n_customers)"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 0,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "gross-sales",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "5486484e",
+                  "fields": [
+                    {
+                      "name": "sum(gross_sales)",
+                      "expression": "SUM(`gross_sales`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\">Gross Sales</span>",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(gross_sales)"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "no-invoices",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "5486484e",
+                  "fields": [
+                    {
+                      "name": "sum(n_invoices)",
+                      "expression": "SUM(`n_invoices`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\">No. Invoices</span>",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(n_invoices)"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 3,
+            "height": 3
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "fcf4d29f",
+      "displayName": "Global Filters",
+      "pageType": "PAGE_TYPE_GLOBAL_FILTERS",
+      "layoutVersion": "GRID_V1"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED"
+    },
+    "applyModeEnabled": false
+  }
+}
